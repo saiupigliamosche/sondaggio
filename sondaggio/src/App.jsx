@@ -13,11 +13,7 @@ function getSessionId() {
 function useAdminMode() {
   const get = () => {
     const u = new URL(window.location.href);
-    return (
-      u.pathname === "/admin" ||
-      u.searchParams.get("admin") === "1" ||
-      window.location.hash === "#admin"
-    );
+    return (u.pathname === "/admin" || u.searchParams.get("admin") === "1" || window.location.hash === "#admin");
   };
   const [mode, setMode] = useState(get);
   useEffect(() => {
@@ -60,13 +56,8 @@ function OutsideLabel({ name, percent, midAngle, cx, cy, outerRadius, index }) {
   const anchor = x > cx ? "start" : "end";
   const pct = Math.round(percent * 100);
   return (
-    <text
-      x={x}
-      y={y}
-      textAnchor={anchor}
-      dominantBaseline="central"
-      style={{ fontSize: 14, fill: "#222", fontWeight: 500 }}
-    >
+    <text x={x} y={y} textAnchor={anchor} dominantBaseline="central"
+      style={{ fontSize: 14, fill: "#222", fontWeight: 500 }}>
       {name} ({pct}%)
     </text>
   );
@@ -74,27 +65,32 @@ function OutsideLabel({ name, percent, midAngle, cx, cy, outerRadius, index }) {
 
 /* ------------------ component ------------------ */
 export default function App() {
+  /* stato base */
   const [items, setItems] = useState([]);
   const [votes, setVotes] = useState([]);
   const [ann, setAnn] = useState([]);
   const [errors, setErrors] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  /* UI */
   const [filter, setFilter] = useState("");
   const [newItem, setNewItem] = useState("");
 
-  // admin
+  /* admin */
   const adminMode = useAdminMode();
   const [meEmail, setMeEmail] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminEmail, setAdminEmail] = useState("");
   const [annBody, setAnnBody] = useState("");
   const [editing, setEditing] = useState({}); // { [id]: "nuovo nome" }
+  const [tab, setTab] = useState("annunci"); // "annunci" | "giochi" | "voti" | "export"
+  const [pendingMail, setPendingMail] = useState(""); // UI quality
 
+  /* session id pubblico */
   const sessionIdRef = useRef("");
   useEffect(() => { sessionIdRef.current = getSessionId(); }, []);
 
-  /* -------- fetch iniziale + auth -------- */
+  /* fetch iniziale + auth */
   async function fetchAll() {
     setLoading(true);
     const errs = [];
@@ -109,7 +105,7 @@ export default function App() {
     try {
       const { data, error } = await supabase
         .from("announcements").select("id,body,author,created_at")
-        .order("created_at", { ascending: false }).limit(20);
+        .order("created_at", { ascending: false }).limit(50);
       if (error) throw error; setAnn(data || []);
     } catch (e) { errs.push("announcements: " + e.message); }
 
@@ -118,13 +114,14 @@ export default function App() {
       setMeEmail(session?.user?.email || null);
       const { data: flag } = await supabase.rpc("is_admin");
       setIsAdmin(Boolean(flag));
-    } catch { /* pubblico continua comunque */ }
+    } catch (_) { /* non blocca la parte pubblica */ }
 
     setErrors(errs);
     setLoading(false);
   }
   useEffect(() => { fetchAll(); }, []);
 
+  /* auth listener robusto */
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange(async (_evt, session) => {
       setMeEmail(session?.user?.email || null);
@@ -134,7 +131,7 @@ export default function App() {
     return () => sub.subscription.unsubscribe();
   }, []);
 
-  // realtime
+  /* realtime */
   useEffect(() => {
     const ch = supabase.channel("rt")
       .on("postgres_changes", { event: "*", schema: "public", table: "poll_items" }, fetchAll)
@@ -144,7 +141,7 @@ export default function App() {
     return () => supabase.removeChannel(ch);
   }, []);
 
-  /* --------------- derived --------------- */
+  /* derived */
   const counts = useMemo(() => {
     const m = new Map(items.map(it => [it.id, 0]));
     for (const v of votes) m.set(v.item_id, (m.get(v.item_id) || 0) + 1);
@@ -170,7 +167,7 @@ export default function App() {
     return q ? items.filter(i => i.name.toLowerCase().includes(q)) : items;
   }, [items, filter]);
 
-  /* --------------- actions --------------- */
+  /* actions pubblico */
   async function toggleVote(itemId) {
     if (myVotes.has(itemId)) {
       await supabase.from("votes").delete().eq("item_id", itemId).eq("session_id", sessionIdRef.current);
@@ -180,17 +177,23 @@ export default function App() {
   }
   async function addItem() {
     const name = newItem.trim(); if (!name) return;
-    await supabase.from("poll_items").insert({ name });
+    const { error } = await supabase.from("poll_items").insert({ name });
+    if (error?.code === "23505") alert("Nome già presente");
     setNewItem("");
   }
+
+  /* admin: auth */
   async function adminLogin() {
-    if (!adminEmail) return;
+    const email = (adminEmail || pendingMail).trim();
+    if (!email) return;
     const origin = window.location.origin;
-    const redirect = `${origin}/admin`;  // pagina admin dedicata
-    await supabase.auth.signInWithOtp({ email: adminEmail, options: { emailRedirectTo: redirect } });
-    alert("Controlla la tua email per il magic link");
+    const redirect = `${origin}/admin`;
+    await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: redirect } });
+    alert("Ti ho inviato il magic link via email.");
   }
   async function adminLogout() { await supabase.auth.signOut(); setMeEmail(null); setIsAdmin(false); }
+
+  /* admin: annunci */
   async function postAnnouncement() {
     const body = annBody.trim(); if (!body) return;
     const { data: { session } } = await supabase.auth.getSession();
@@ -198,20 +201,44 @@ export default function App() {
     await supabase.from("announcements").insert({ body, author: meEmail });
     setAnnBody("");
   }
+
+  /* admin: giochi (rename/delete) via RPC */
   function startEdit(it){ setEditing(p=>({ ...p, [it.id]: it.name })); }
   function cancelEdit(it){ setEditing(p=>{ const c={...p}; delete c[it.id]; return c; }); }
   async function saveEdit(it){
     const name=(editing[it.id]||"").trim(); if(!name) return cancelEdit(it);
-    const { error } = await supabase.from("poll_items").update({ name }).eq("id", it.id);
-    if (error && error.code === "23505") alert("Nome già presente");
+    const { error } = await supabase.rpc("rename_item", { p_item: it.id, p_new_name: name });
+    if (error?.code === "23505") alert("Nome già presente");
     cancelEdit(it);
   }
   async function deleteItem(it){
     if (!confirm(`Eliminare "${it.name}"?`)) return;
-    await supabase.from("poll_items").delete().eq("id", it.id);
+    await supabase.rpc("delete_item_and_votes", { p_item: it.id });
   }
 
-  /* --------- chart sizing responsive --------- */
+  /* admin: voti (reset) */
+  async function resetAllVotes(){
+    if (!confirm("Confermi l’azzeramento di TUTTI i voti?")) return;
+    await supabase.rpc("reset_all_votes");
+  }
+  async function resetVotesFor(itemId, name){
+    if (!confirm(`Azzero i voti per "${name}"?`)) return;
+    await supabase.rpc("reset_votes_for_item", { p_item: itemId });
+  }
+
+  /* export CSV (giochi + conteggi) */
+  function exportCSV(){
+    const rows = [["Game","Votes"]];
+    for (const it of items) rows.push([it.name, counts.get(it.id) || 0]);
+    const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = "pigliamosche_poll.csv"; a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  /* responsive chart */
   const winW = useWindowWidth();
   const isNarrow = winW < 900;
   const chartHeight = isNarrow ? 480 : 420;
@@ -223,12 +250,16 @@ export default function App() {
   /* -------------------- UI -------------------- */
   return (
     <>
-      {/* Patch cross-browser: rimuove il layout del template Vite e forza sfondo chiaro */}
+      {/* Patch cross-browser */}
       <style>{`
         html, body, #root { min-height: 100%; }
         body { margin: 0; display: block; background: #ffffff; color: #213547; }
-        .page { max-width: 1100px; margin: 0 auto; padding: 16px; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, "Helvetica Neue", "Noto Sans"; }
+        .page { max-width: 1100px; margin: 0 auto; padding: 16px;
+          font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, "Helvetica Neue", "Noto Sans"; }
         .card { background:#fff; border:1px solid #ddd; border-radius:12px; padding:12px; margin-bottom:16px; }
+        .tabs { display:flex; gap:8px; border-bottom:1px solid #eee; margin-bottom:8px; }
+        .tab { padding:6px 10px; border:1px solid #ddd; border-bottom:none; border-radius:8px 8px 0 0; background:#f6f6f8; cursor:pointer; }
+        .tab.active { background:#fff; font-weight:600; }
       `}</style>
 
       <div className="page">
@@ -247,10 +278,10 @@ export default function App() {
           </div>
         )}
 
-        {/* Annunci + login admin */}
-        <section className="card">
-          <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:8 }}>
-            <strong>Annunci & Novità</strong>
+        {/* Admin header */}
+        {adminMode && (
+          <div className="card" style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:8 }}>
+            <div style={{ fontWeight:600 }}>Area Admin</div>
             <div style={{ display:"flex", gap:8, alignItems:"center" }}>
               {isAdmin ? (
                 <>
@@ -258,48 +289,24 @@ export default function App() {
                   <button onClick={adminLogout}>Logout</button>
                 </>
               ) : (
-                adminMode && (
-                  <>
-                    <input placeholder="email admin" value={adminEmail} onChange={e=>setAdminEmail(e.target.value)} style={{ height:28 }}/>
-                    <button onClick={adminLogin}>Login</button>
-                  </>
-                )
+                <>
+                  <input
+                    placeholder="email admin"
+                    value={adminEmail}
+                    onChange={e=>setAdminEmail(e.target.value)}
+                    onBlur={e=>setPendingMail(e.target.value)}
+                    style={{ height:28 }}
+                  />
+                  <button onClick={adminLogin}>Invia magic link</button>
+                </>
               )}
             </div>
           </div>
-
-          {isAdmin && (
-            <div style={{ display:"flex", gap:8, marginTop:8 }}>
-              <textarea
-                placeholder="Scrivi un annuncio (visibile a tutti)"
-                value={annBody}
-                onChange={e=>setAnnBody(e.target.value)}
-                style={{ flex:1, minHeight:60 }}
-              />
-              <button onClick={postAnnouncement}>Pubblica</button>
-            </div>
-          )}
-
-          <div style={{ marginTop:8 }}>
-            {ann.length === 0 ? (
-              <p style={{ fontSize:13, color:"#666" }}>Nessun annuncio ancora.</p>
-            ) : (
-              ann.map(a=>(
-                <div key={a.id} style={{ padding:8, border:"1px solid #eee", borderRadius:8, marginBottom:8 }}>
-                  <div style={{ fontSize:11, color:"#777", display:"flex", justifyContent:"space-between" }}>
-                    <span>{new Date(a.created_at).toLocaleString()}</span><span>{a.author || "admin"}</span>
-                  </div>
-                  <div style={{ marginTop:4, whiteSpace:"pre-wrap" }}>{a.body}</div>
-                </div>
-              ))
-            )}
-          </div>
-        </section>
+        )}
 
         {/* Grafico + Top3 */}
         <section className="card">
           <div style={{ display:"grid", gridTemplateColumns: isNarrow ? "1fr" : "1.2fr 1fr", gap:16 }}>
-            {/* NOTA: overflow visible per non tagliare le etichette su Safari/Firefox */}
             <div style={{ width:"100%", height: chartHeight, display:"flex", alignItems:"center", justifyContent:"center", overflow:"visible" }}>
               {totalVotes === 0 ? (
                 <div style={{ textAlign:"center", color:"#555" }}>
@@ -340,7 +347,7 @@ export default function App() {
           </div>
         </section>
 
-        {/* Lista + admin tools */}
+        {/* Lista pubblica */}
         <section className="card">
           <h3 style={{ marginTop:0 }}>Vota (puoi selezionare più giochi)</h3>
           <div style={{ display:"flex", gap:8, alignItems:"center", marginBottom:8 }}>
@@ -354,21 +361,13 @@ export default function App() {
               const isEditing = Object.prototype.hasOwnProperty.call(editing, it.id);
               const editValue = isEditing ? editing[it.id] : it.name;
               return (
-                <div
-                  key={it.id}
-                  style={{
-                    display:"flex", justifyContent:"space-between", alignItems:"center",
-                    border:"1px solid #eee", borderRadius:8, padding:8, gap:8
-                  }}
-                >
+                <div key={it.id} style={{ display:"flex", justifyContent:"space-between", alignItems:"center",
+                  border:"1px solid #eee", borderRadius:8, padding:8, gap:8 }}>
                   <label style={{ display:"flex", alignItems:"center", flex:1 }}>
                     <input type="checkbox" checked={checked} onChange={()=>toggleVote(it.id)} style={{ marginRight:8 }}/>
                     {isEditing ? (
-                      <input
-                        value={editValue}
-                        onChange={e=>setEditing(p=>({ ...p, [it.id]: e.target.value }))}
-                        style={{ fontWeight:600, width:"100%" }}
-                      />
+                      <input value={editValue} onChange={e=>setEditing(p=>({ ...p, [it.id]: e.target.value }))}
+                        style={{ fontWeight:600, width:"100%" }}/>
                     ) : (<strong>{it.name}</strong>)}
                   </label>
                   <div style={{ display:"flex", alignItems:"center", gap:8 }}>
@@ -384,6 +383,9 @@ export default function App() {
                         <button onClick={()=>deleteItem(it)}>Elimina</button>
                       </>
                     ))}
+                    {isAdmin && c>0 && (
+                      <button onClick={()=>resetVotesFor(it.id, it.name)} title="Azzera voti gioco">Reset voti</button>
+                    )}
                   </div>
                 </div>
               );
@@ -402,6 +404,98 @@ export default function App() {
             <button onClick={addItem}>Aggiungi</button>
           </div>
         </section>
+
+        {/* Admin panel: visibile solo su /admin e se loggato admin */}
+        {adminMode && (
+          <section className="card">
+            <div className="tabs">
+              {["annunci","giochi","voti","export"].map(t=>(
+                <div key={t} className={`tab ${tab===t ? "active" : ""}`} onClick={()=>setTab(t)}>{t}</div>
+              ))}
+            </div>
+
+            {!isAdmin ? (
+              <div style={{ fontSize:13, color:"#444" }}>
+                Non sei autenticato come admin. Inserisci la tua mail sopra e usa il magic link.
+              </div>
+            ) : (
+              <>
+                {tab === "annunci" && (
+                  <>
+                    <div style={{ display:"flex", gap:8 }}>
+                      <textarea
+                        placeholder="Scrivi un annuncio (visibile a tutti)"
+                        value={annBody}
+                        onChange={e=>setAnnBody(e.target.value)}
+                        style={{ flex:1, minHeight:80 }}
+                      />
+                      <button onClick={postAnnouncement}>Pubblica</button>
+                    </div>
+                    <div style={{ marginTop:8 }}>
+                      {ann.length === 0 ? <p style={{ fontSize:13, color:"#666" }}>Nessun annuncio ancora.</p> :
+                        ann.map(a=>(
+                          <div key={a.id} style={{ padding:8, border:"1px solid #eee", borderRadius:8, marginBottom:8 }}>
+                            <div style={{ fontSize:11, color:"#777", display:"flex", justifyContent:"space-between" }}>
+                              <span>{new Date(a.created_at).toLocaleString()}</span><span>{a.author || "admin"}</span>
+                            </div>
+                            <div style={{ marginTop:4, whiteSpace:"pre-wrap" }}>{a.body}</div>
+                          </div>
+                        ))
+                      }
+                    </div>
+                  </>
+                )}
+
+                {tab === "giochi" && (
+                  <div style={{ display:"grid", gridTemplateColumns: isNarrow ? "1fr" : "1fr 1fr", gap:8 }}>
+                    {items.map(it=>{
+                      const isEditing = Object.prototype.hasOwnProperty.call(editing, it.id);
+                      const editValue = isEditing ? editing[it.id] : it.name;
+                      return (
+                        <div key={it.id} style={{ border:"1px solid #eee", borderRadius:8, padding:8, display:"flex", gap:8, alignItems:"center" }}>
+                          {isEditing ? (
+                            <input value={editValue} onChange={e=>setEditing(p=>({ ...p, [it.id]: e.target.value }))} style={{ flex:1 }}/>
+                          ) : (<strong style={{ flex:1 }}>{it.name}</strong>)}
+                          {isEditing ? (
+                            <>
+                              <button onClick={()=>saveEdit(it)}>Salva</button>
+                              <button onClick={()=>cancelEdit(it)}>Annulla</button>
+                            </>
+                          ) : (
+                            <>
+                              <button onClick={()=>startEdit(it)}>Modifica</button>
+                              <button onClick={()=>deleteItem(it)}>Elimina</button>
+                            </>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {tab === "voti" && (
+                  <div>
+                    <button onClick={resetAllVotes} style={{ background:"#fff3f3", borderColor:"#ffbcbc" }}>
+                      Azzera TUTTI i voti
+                    </button>
+                    <p style={{ fontSize:12, color:"#666", marginTop:8 }}>
+                      Puoi anche azzerare i voti del singolo gioco dalla lista principale (pulsante “Reset voti”).
+                    </p>
+                  </div>
+                )}
+
+                {tab === "export" && (
+                  <div>
+                    <button onClick={exportCSV}>Scarica CSV (giochi + conteggio voti)</button>
+                    <p style={{ fontSize:12, color:"#666", marginTop:8 }}>
+                      Il CSV contiene due colonne: “Game” e “Votes”.
+                    </p>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        )}
       </div>
     </>
   );

@@ -60,8 +60,13 @@ function OutsideLabel({ name, percent, midAngle, cx, cy, outerRadius, index }) {
   const anchor = x > cx ? "start" : "end";
   const pct = Math.round(percent * 100);
   return (
-    <text x={x} y={y} textAnchor={anchor} dominantBaseline="central"
-          style={{ fontSize: 14, fill: "#222", fontWeight: 500 }}>
+    <text
+      x={x}
+      y={y}
+      textAnchor={anchor}
+      dominantBaseline="central"
+      style={{ fontSize: 14, fill: "#222", fontWeight: 500 }}
+    >
       {name} ({pct}%)
     </text>
   );
@@ -181,7 +186,7 @@ export default function App() {
   async function adminLogin() {
     if (!adminEmail) return;
     const origin = window.location.origin;
-    const redirect = `${origin}/admin`;
+    const redirect = `${origin}/admin`;  // pagina admin dedicata
     await supabase.auth.signInWithOtp({ email: adminEmail, options: { emailRedirectTo: redirect } });
     alert("Controlla la tua email per il magic link");
   }
@@ -217,164 +222,187 @@ export default function App() {
 
   /* -------------------- UI -------------------- */
   return (
-    <div style={{ fontFamily: "system-ui, sans-serif", padding: 16, maxWidth: 1100, margin: "0 auto" }}>
-      <header style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:12 }}>
-        <h1 style={{ fontSize: 40, margin: 0 }}>Pigliamosche · Sondaggio Giochi</h1>
-        <div style={{ fontSize: 12, opacity:.7 }}>
-          {loading ? "caricamento…" : `giochi: ${items.length} · voti: ${votes.length}`}
-          {errors.length > 0 && <span style={{ color:"#b00", marginLeft:8 }}>ERR</span>}
-        </div>
-      </header>
+    <>
+      {/* Patch cross-browser: rimuove il layout del template Vite e forza sfondo chiaro */}
+      <style>{`
+        html, body, #root { min-height: 100%; }
+        body { margin: 0; display: block; background: #ffffff; color: #213547; }
+        .page { max-width: 1100px; margin: 0 auto; padding: 16px; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, "Helvetica Neue", "Noto Sans"; }
+        .card { background:#fff; border:1px solid #ddd; border-radius:12px; padding:12px; margin-bottom:16px; }
+      `}</style>
 
-      {errors.length > 0 && (
-        <div style={{ background:"#ffe9e9", border:"1px solid #ffb3b3", padding:8, borderRadius:8, marginBottom:12, fontSize:12 }}>
-          <strong>Problemi di caricamento:</strong> {errors.join(" · ")}
-          <button onClick={fetchAll} style={{ marginLeft: 8 }}>Reload dati</button>
-        </div>
-      )}
-
-      {/* Annunci + login admin */}
-      <section style={{ background:"#fff", border:"1px solid #ddd", borderRadius:12, padding:12, marginBottom:16 }}>
-        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:8 }}>
-          <strong>Annunci & Novità</strong>
-          <div style={{ display:"flex", gap:8, alignItems:"center" }}>
-            {isAdmin ? (
-              <>
-                <span style={{ fontSize:12, opacity:.7 }}>{meEmail}</span>
-                <button onClick={adminLogout}>Logout</button>
-              </>
-            ) : (
-              adminMode && (
-                <>
-                  <input placeholder="email admin" value={adminEmail} onChange={e=>setAdminEmail(e.target.value)} style={{ height:28 }}/>
-                  <button onClick={adminLogin}>Login</button>
-                </>
-              )
-            )}
+      <div className="page">
+        <header style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:12 }}>
+          <h1 style={{ fontSize: 40, margin: 0 }}>Pigliamosche · Sondaggio Giochi</h1>
+          <div style={{ fontSize: 12, opacity:.7 }}>
+            {loading ? "caricamento…" : `giochi: ${items.length} · voti: ${votes.length}`}
+            {errors.length > 0 && <span style={{ color:"#b00", marginLeft:8 }}>ERR</span>}
           </div>
-        </div>
+        </header>
 
-        {isAdmin && (
-          <div style={{ display:"flex", gap:8, marginTop:8 }}>
-            <textarea placeholder="Scrivi un annuncio (visibile a tutti)" value={annBody} onChange={e=>setAnnBody(e.target.value)}
-                      style={{ flex:1, minHeight:60 }} />
-            <button onClick={postAnnouncement}>Pubblica</button>
+        {errors.length > 0 && (
+          <div className="card" style={{ background:"#ffe9e9", borderColor:"#ffb3b3", fontSize:12 }}>
+            <strong>Problemi di caricamento:</strong> {errors.join(" · ")}
+            <button onClick={fetchAll} style={{ marginLeft: 8 }}>Reload dati</button>
           </div>
         )}
 
-        <div style={{ marginTop:8 }}>
-          {ann.length === 0 ? <p style={{ fontSize:13, color:"#666" }}>Nessun annuncio ancora.</p> :
-            ann.map(a=>(
-              <div key={a.id} style={{ padding:8, border:"1px solid #eee", borderRadius:8, marginBottom:8 }}>
-                <div style={{ fontSize:11, color:"#777", display:"flex", justifyContent:"space-between" }}>
-                  <span>{new Date(a.created_at).toLocaleString()}</span><span>{a.author || "admin"}</span>
-                </div>
-                <div style={{ marginTop:4, whiteSpace:"pre-wrap" }}>{a.body}</div>
-              </div>
-            ))
-          }
-        </div>
-      </section>
+        {/* Annunci + login admin */}
+        <section className="card">
+          <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:8 }}>
+            <strong>Annunci & Novità</strong>
+            <div style={{ display:"flex", gap:8, alignItems:"center" }}>
+              {isAdmin ? (
+                <>
+                  <span style={{ fontSize:12, opacity:.7 }}>{meEmail}</span>
+                  <button onClick={adminLogout}>Logout</button>
+                </>
+              ) : (
+                adminMode && (
+                  <>
+                    <input placeholder="email admin" value={adminEmail} onChange={e=>setAdminEmail(e.target.value)} style={{ height:28 }}/>
+                    <button onClick={adminLogin}>Login</button>
+                  </>
+                )
+              )}
+            </div>
+          </div>
 
-      {/* Grafico + Top3 */}
-      <section style={{ background:"#fff", border:"1px solid #ddd", borderRadius:12, padding:12, marginBottom:16 }}>
-        <div style={{ display:"grid", gridTemplateColumns: isNarrow ? "1fr" : "1.2fr 1fr", gap:16 }}>
-          <div style={{ width:"100%", height: chartHeight, display:"flex", alignItems:"center", justifyContent:"center" }}>
-            {totalVotes === 0 ? (
-              <div style={{ textAlign:"center", color:"#555" }}>
-                <div style={{ fontWeight:600, marginBottom:6 }}>Nessun voto ancora</div>
-                <div>Spunta uno o più giochi nella lista qui sotto</div>
-              </div>
+          {isAdmin && (
+            <div style={{ display:"flex", gap:8, marginTop:8 }}>
+              <textarea
+                placeholder="Scrivi un annuncio (visibile a tutti)"
+                value={annBody}
+                onChange={e=>setAnnBody(e.target.value)}
+                style={{ flex:1, minHeight:60 }}
+              />
+              <button onClick={postAnnouncement}>Pubblica</button>
+            </div>
+          )}
+
+          <div style={{ marginTop:8 }}>
+            {ann.length === 0 ? (
+              <p style={{ fontSize:13, color:"#666" }}>Nessun annuncio ancora.</p>
             ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart margin={chartMargin}>
-                  <Pie
-                    data={pieData}
-                    dataKey="value"
-                    nameKey="name"
-                    outerRadius={outerR}
-                    labelLine={true}
-                    label={<OutsideLabel />}
-                  >
-                    {pieData.map((_,i)=><Cell key={i} fill={PASTELS[i % PASTELS.length]} />)}
-                  </Pie>
-                  <Tooltip formatter={(v)=>[`${v} voti`, ""]}/>
-                </PieChart>
-              </ResponsiveContainer>
-            )}
-          </div>
-          <div>
-            <h3 style={{ marginTop:0 }}>Top 3</h3>
-            {top3.length === 0 ? <p style={{ fontSize:13, color:"#666" }}>Ancora nessun voto.</p> : (
-              <ol>
-                {top3.map(t=>(
-                  <li key={t.id} style={{ display:"flex", justifyContent:"space-between" }}>
-                    <span>{t.name}</span><span style={{ fontSize:13, color:"#666" }}>{t.value} voti</span>
-                  </li>
-                ))}
-              </ol>
-            )}
-            <p style={{ fontSize:12, color:"#666" }}>Totale voti: {totalVotes}</p>
-          </div>
-        </div>
-      </section>
-
-      {/* Lista + admin tools */}
-      <section style={{ background:"#fff", border:"1px solid #ddd", borderRadius:12, padding:12 }}>
-        <h3 style={{ marginTop:0 }}>Vota (puoi selezionare più giochi)</h3>
-        <div style={{ display:"flex", gap:8, alignItems:"center", marginBottom:8 }}>
-          <input placeholder="Filtra giochi…" value={filter} onChange={e=>setFilter(e.target.value)} />
-          <span style={{ fontSize:12, color:"#666" }}>{filtered.length} risultati</span>
-        </div>
-        <div style={{ display:"grid", gridTemplateColumns: isNarrow ? "1fr" : "1fr 1fr", gap:8 }}>
-          {filtered.map(it=>{
-            const checked = myVotes.has(it.id);
-            const c = counts.get(it.id) || 0;
-            const isEditing = Object.prototype.hasOwnProperty.call(editing, it.id);
-            const editValue = isEditing ? editing[it.id] : it.name;
-            return (
-              <div key={it.id} style={{
-                display:"flex", justifyContent:"space-between", alignItems:"center",
-                border:"1px solid #eee", borderRadius:8, padding:8, gap:8
-              }}>
-                <label style={{ display:"flex", alignItems:"center", flex:1 }}>
-                  <input type="checkbox" checked={checked} onChange={()=>toggleVote(it.id)} style={{ marginRight:8 }}/>
-                  {isEditing ? (
-                    <input value={editValue} onChange={e=>setEditing(p=>({ ...p, [it.id]: e.target.value }))}
-                           style={{ fontWeight:600, width:"100%" }}/>
-                  ) : (<strong>{it.name}</strong>)}
-                </label>
-                <div style={{ display:"flex", alignItems:"center", gap:8 }}>
-                  <span style={{ fontSize:12, color:"#666" }}>{c} voti</span>
-                  {isAdmin && (isEditing ? (
-                    <>
-                      <button onClick={()=>saveEdit(it)}>Salva</button>
-                      <button onClick={()=>cancelEdit(it)}>Annulla</button>
-                    </>
-                  ) : (
-                    <>
-                      <button onClick={()=>startEdit(it)}>Modifica</button>
-                      <button onClick={()=>deleteItem(it)}>Elimina</button>
-                    </>
-                  ))}
+              ann.map(a=>(
+                <div key={a.id} style={{ padding:8, border:"1px solid #eee", borderRadius:8, marginBottom:8 }}>
+                  <div style={{ fontSize:11, color:"#777", display:"flex", justifyContent:"space-between" }}>
+                    <span>{new Date(a.created_at).toLocaleString()}</span><span>{a.author || "admin"}</span>
+                  </div>
+                  <div style={{ marginTop:4, whiteSpace:"pre-wrap" }}>{a.body}</div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              ))
+            )}
+          </div>
+        </section>
 
-        {/* Aggiungi gioco */}
-        <div style={{ display:"flex", gap:8, marginTop:12 }}>
-          <input
-            placeholder="Nuovo gioco"
-            value={newItem}
-            onChange={e=>setNewItem(e.target.value)}
-            onKeyDown={e=>{ if(e.key==="Enter") addItem(); }}
-            style={{ flex:1 }}
-          />
-          <button onClick={addItem}>Aggiungi</button>
-        </div>
-      </section>
-    </div>
+        {/* Grafico + Top3 */}
+        <section className="card">
+          <div style={{ display:"grid", gridTemplateColumns: isNarrow ? "1fr" : "1.2fr 1fr", gap:16 }}>
+            {/* NOTA: overflow visible per non tagliare le etichette su Safari/Firefox */}
+            <div style={{ width:"100%", height: chartHeight, display:"flex", alignItems:"center", justifyContent:"center", overflow:"visible" }}>
+              {totalVotes === 0 ? (
+                <div style={{ textAlign:"center", color:"#555" }}>
+                  <div style={{ fontWeight:600, marginBottom:6 }}>Nessun voto ancora</div>
+                  <div>Spunta uno o più giochi nella lista qui sotto</div>
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart margin={chartMargin} style={{ overflow: "visible" }}>
+                    <Pie
+                      data={pieData}
+                      dataKey="value"
+                      nameKey="name"
+                      outerRadius={outerR}
+                      labelLine={true}
+                      label={<OutsideLabel />}
+                    >
+                      {pieData.map((_,i)=><Cell key={i} fill={PASTELS[i % PASTELS.length]} />)}
+                    </Pie>
+                    <Tooltip formatter={(v)=>[`${v} voti`, ""]}/>
+                  </PieChart>
+                </ResponsiveContainer>
+              )}
+            </div>
+            <div>
+              <h3 style={{ marginTop:0 }}>Top 3</h3>
+              {top3.length === 0 ? <p style={{ fontSize:13, color:"#666" }}>Ancora nessun voto.</p> : (
+                <ol>
+                  {top3.map(t=>(
+                    <li key={t.id} style={{ display:"flex", justifyContent:"space-between" }}>
+                      <span>{t.name}</span><span style={{ fontSize:13, color:"#666" }}>{t.value} voti</span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              <p style={{ fontSize:12, color:"#666" }}>Totale voti: {totalVotes}</p>
+            </div>
+          </div>
+        </section>
+
+        {/* Lista + admin tools */}
+        <section className="card">
+          <h3 style={{ marginTop:0 }}>Vota (puoi selezionare più giochi)</h3>
+          <div style={{ display:"flex", gap:8, alignItems:"center", marginBottom:8 }}>
+            <input placeholder="Filtra giochi…" value={filter} onChange={e=>setFilter(e.target.value)} />
+            <span style={{ fontSize:12, color:"#666" }}>{filtered.length} risultati</span>
+          </div>
+          <div style={{ display:"grid", gridTemplateColumns: isNarrow ? "1fr" : "1fr 1fr", gap:8 }}>
+            {filtered.map(it=>{
+              const checked = myVotes.has(it.id);
+              const c = counts.get(it.id) || 0;
+              const isEditing = Object.prototype.hasOwnProperty.call(editing, it.id);
+              const editValue = isEditing ? editing[it.id] : it.name;
+              return (
+                <div
+                  key={it.id}
+                  style={{
+                    display:"flex", justifyContent:"space-between", alignItems:"center",
+                    border:"1px solid #eee", borderRadius:8, padding:8, gap:8
+                  }}
+                >
+                  <label style={{ display:"flex", alignItems:"center", flex:1 }}>
+                    <input type="checkbox" checked={checked} onChange={()=>toggleVote(it.id)} style={{ marginRight:8 }}/>
+                    {isEditing ? (
+                      <input
+                        value={editValue}
+                        onChange={e=>setEditing(p=>({ ...p, [it.id]: e.target.value }))}
+                        style={{ fontWeight:600, width:"100%" }}
+                      />
+                    ) : (<strong>{it.name}</strong>)}
+                  </label>
+                  <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+                    <span style={{ fontSize:12, color:"#666" }}>{c} voti</span>
+                    {isAdmin && (isEditing ? (
+                      <>
+                        <button onClick={()=>saveEdit(it)}>Salva</button>
+                        <button onClick={()=>cancelEdit(it)}>Annulla</button>
+                      </>
+                    ) : (
+                      <>
+                        <button onClick={()=>startEdit(it)}>Modifica</button>
+                        <button onClick={()=>deleteItem(it)}>Elimina</button>
+                      </>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Aggiungi gioco */}
+          <div style={{ display:"flex", gap:8, marginTop:12 }}>
+            <input
+              placeholder="Nuovo gioco"
+              value={newItem}
+              onChange={e=>setNewItem(e.target.value)}
+              onKeyDown={e=>{ if(e.key==="Enter") addItem(); }}
+              style={{ flex:1 }}
+            />
+            <button onClick={addItem}>Aggiungi</button>
+          </div>
+        </section>
+      </div>
+    </>
   );
 }

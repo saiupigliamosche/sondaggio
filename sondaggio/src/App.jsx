@@ -84,7 +84,6 @@ export default function App() {
   const [annBody, setAnnBody] = useState("");
   const [editing, setEditing] = useState({}); // { [id]: "nuovo nome" }
 
-  const ww = useWindowWidth();
   const sessionIdRef = useRef("");
   useEffect(() => { sessionIdRef.current = getSessionId(); }, []);
 

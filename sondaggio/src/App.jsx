@@ -84,11 +84,39 @@ export default function App() {
   const [annBody, setAnnBody] = useState("");
   const [editing, setEditing] = useState({}); // { [id]: "nuovo nome" }
   const [tab, setTab] = useState("annunci"); // "annunci" | "giochi" | "voti" | "export"
-  const [pendingMail, setPendingMail] = useState(""); // UI quality
+  const [pendingMail, setPendingMail] = useState("");
 
   /* session id pubblico */
   const sessionIdRef = useRef("");
   useEffect(() => { sessionIdRef.current = getSessionId(); }, []);
+
+  /* -------- auth callback handler (magic link) -------- */
+  useEffect(() => {
+    // gestisce sia ?code=... sia ?token_hash=...&type=...
+    const url = new URL(window.location.href);
+    const code = url.searchParams.get("code");
+    const token_hash = url.searchParams.get("token_hash");
+    const type = url.searchParams.get("type") || "magiclink";
+
+    (async () => {
+      try {
+        if (code) {
+          const { error } = await supabase.auth.exchangeCodeForSession({ code });
+          if (error) console.error("exchangeCodeForSession", error);
+        } else if (token_hash) {
+          const { error } = await supabase.auth.verifyOtp({ token_hash, type });
+          if (error) console.error("verifyOtp", error);
+        }
+      } finally {
+        if (code || token_hash) {
+          url.searchParams.delete("code");
+          url.searchParams.delete("token_hash");
+          url.searchParams.delete("type");
+          window.history.replaceState({}, "", url.toString());
+        }
+      }
+    })();
+  }, []);
 
   /* fetch iniziale + auth */
   async function fetchAll() {
@@ -250,7 +278,7 @@ export default function App() {
   /* -------------------- UI -------------------- */
   return (
     <>
-      {/* Patch cross-browser */}
+      {/* Patch cross-browser + layout centrato */}
       <style>{`
         html, body, #root { min-height: 100%; }
         body { margin: 0; display: block; background: #ffffff; color: #213547; }
@@ -267,7 +295,7 @@ export default function App() {
           <h1 style={{ fontSize: 40, margin: 0 }}>Pigliamosche · Sondaggio Giochi</h1>
           <div style={{ fontSize: 12, opacity:.7 }}>
             {loading ? "caricamento…" : `giochi: ${items.length} · voti: ${votes.length}`}
-            {errors.length > 0 && <span style={{ color:"#b00", marginLeft:8 }}>ERR</span>}
+            {errors.length > 0 && <span style={{ color: "#b00", marginLeft: 8 }}>ERR</span>}
           </div>
         </header>
 
@@ -307,6 +335,7 @@ export default function App() {
         {/* Grafico + Top3 */}
         <section className="card">
           <div style={{ display:"grid", gridTemplateColumns: isNarrow ? "1fr" : "1.2fr 1fr", gap:16 }}>
+            {/* NOTA: overflow visible per non tagliare le etichette su Safari/Firefox */}
             <div style={{ width:"100%", height: chartHeight, display:"flex", alignItems:"center", justifyContent:"center", overflow:"visible" }}>
               {totalVotes === 0 ? (
                 <div style={{ textAlign:"center", color:"#555" }}>
@@ -405,7 +434,7 @@ export default function App() {
           </div>
         </section>
 
-        {/* Admin panel: visibile solo su /admin e se loggato admin */}
+        {/* Admin panel: visibile solo su /admin */}
         {adminMode && (
           <section className="card">
             <div className="tabs">
@@ -416,7 +445,7 @@ export default function App() {
 
             {!isAdmin ? (
               <div style={{ fontSize:13, color:"#444" }}>
-                Non sei autenticato come admin. Inserisci la tua mail sopra e usa il magic link.
+                Non sei autenticato come admin. Inserisci la tua mail nell’header e usa il magic link.
               </div>
             ) : (
               <>

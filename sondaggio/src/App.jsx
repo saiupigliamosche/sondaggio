@@ -244,13 +244,12 @@ export default function App() {
   }
 
   /* --------- chart sizing responsive --------- */
-  const ww = useWindowWidth();
-  const isNarrow = ww < 900;
+  - const ww = useWindowWidth();
+- const isNarrow = ww < 900;
++ const winW = useWindowWidth();
++ const isNarrow = winW < 900;
   const chartHeight = isNarrow ? 480 : 420;
   const outerR = isNarrow ? 170 : 160;
-  const chartMargin = isNarrow
-    ? { top: 24, right: 40, bottom: 24, left: 40 }
-    : { top: 24, right: 80, bottom: 24, left: 80 };
 
   /* -------------------- UI -------------------- */
   return (

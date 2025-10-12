@@ -90,13 +90,17 @@ export default function App() {
   const sessionIdRef = useRef("");
   useEffect(() => { sessionIdRef.current = getSessionId(); }, []);
 
-  /* -------- auth callback handler (magic link) -------- */
+  /* -------- auth callback handler (magic link, tutti i casi) -------- */
   useEffect(() => {
-    // gestisce sia ?code=... sia ?token_hash=...&type=...
     const url = new URL(window.location.href);
     const code = url.searchParams.get("code");
     const token_hash = url.searchParams.get("token_hash");
     const type = url.searchParams.get("type") || "magiclink";
+
+    // Fallback: alcuni client mettono i token nel fragment (#access_token=...&refresh_token=...)
+    const hash = new URLSearchParams(window.location.hash.slice(1));
+    const access_token = hash.get("access_token");
+    const refresh_token = hash.get("refresh_token");
 
     (async () => {
       try {
@@ -106,13 +110,14 @@ export default function App() {
         } else if (token_hash) {
           const { error } = await supabase.auth.verifyOtp({ token_hash, type });
           if (error) console.error("verifyOtp", error);
+        } else if (access_token && refresh_token) {
+          const { error } = await supabase.auth.setSession({ access_token, refresh_token });
+          if (error) console.error("setSession (hash tokens)", error);
         }
       } finally {
-        if (code || token_hash) {
-          url.searchParams.delete("code");
-          url.searchParams.delete("token_hash");
-          url.searchParams.delete("type");
-          window.history.replaceState({}, "", url.toString());
+        if (code || token_hash || access_token || refresh_token) {
+          // ripulisci URL e resta su /admin
+          window.history.replaceState({}, "", url.origin + "/admin");
         }
       }
     })();
